@@ -47,6 +47,12 @@ select,input[type=text],input[type=number],input[type=date],input[type=month],te
 .btn.danger{color:#B4233A}
 .btn:disabled{opacity:.55;cursor:progress}
 .spacer{flex:1}
+.savest{font-size:12.5px;color:#1E7A46;white-space:nowrap}
+.savest.bad{color:#B4233A;font-weight:600}
+.mrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:5px 0}
+.mrow:last-child{border-bottom:0}
+.mrow.cur b{color:var(--navy)}
+details summary{cursor:pointer;color:var(--muted);font-size:13px}
 .hint{width:100%;max-width:980px;color:var(--muted);font-size:12.5px;text-align:center}
 
 /* ---------- the form ---------- */
@@ -161,7 +167,8 @@ select,input[type=text],input[type=number],input[type=date],input[type=month],te
     <button class="btn" id="schoolsBtn">قوتابخانێن من</button>
     <button class="btn" id="numsBtn">خشتێن خوارێ</button>
     <button class="btn" id="listsBtn">لیستێن هەلبژارتنێ</button>
-    <button class="btn" id="backupBtn">پاشەکەفت</button>
+    <button class="btn" id="backupBtn">💾 پاشەکەفتکرن</button>
+    <span class="savest" id="saveState" aria-live="polite"></span>
   </div>
   <div class="hint">کلیک ل سەر هەر بەشەکێ فورمێ بکە بو گوهۆڕینێ: سەرێ فورمێ، ناڤونیشانێ هەیڤێ، ڕۆژەک ژ خشتێ، یان خشتێن خوارێ.</div>
   <div class="fit" id="fit"><div id="sheet"></div></div>
@@ -233,7 +240,12 @@ try{st=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!st||!st.months)st=seed();
 function migrate(){st.profile.org3=DEF_UNIT;if(st.profile.name==='سالم رمضان')st.profile.name='سالم رمضان ياسين';if(st.profile.phone==='07504982030')st.profile.phone='07504798525';if(st.profile.subject==='بیرکاری')st.profile.subject='سەرپەرشتیارێ پەروەردەیی/ زمانێ عەرەبی';st.activities=st.activities||DEF_ACTS();st.visitTypes=st.visitTypes||VISITS.slice();st.workdays=st.workdays||[0,1,2,3,4];st.profile.title=st.profile.title||DEF_TITLE}
 migrate();
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
+let saveTimer=null;
+const save=()=>{const el=$('#saveState');
+  try{localStorage.setItem(KEY,JSON.stringify(st));
+    if(el){const t=new Date();el.className='savest';el.textContent='✓ پاشەکەفتکری '+ku(String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0'))}}
+  catch(e){if(el){el.className='savest bad';el.textContent='⚠ پاشەکەفت سەرنەکەفت! فایلەکێ پاشەکەفتێ داگرە'}}};
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 const M=()=>st.months[st.current];
 const schName=id=>(st.schools.find(s=>s.id===id)||{name:'؟'}).name;
 const dObj=d=>{const[y,m,dd]=d.split('-').map(Number);return new Date(y,m-1,dd)};
@@ -368,6 +380,7 @@ $('#dw').addEventListener('click',e=>{
   if(drawerMode==='schools'){schoolsClick(b);return}
   if(drawerMode==='lists'){listsClick(b);return}
   if(drawerMode==='month'){monthClick(b);return}
+  if(drawerMode==='bk'){backupClick(b);return}
   if(drawerMode!=='row')return;
   const r=M().rows.find(x=>x.id===selId);if(!r)return;
   if(b.dataset.act){const a=st.activities.find(x=>x.id===b.dataset.act);if(a){r.type=a.type;r.text=a.text;r.schools=[]}}
@@ -491,7 +504,7 @@ function monthClick(b){
   if('openm' in b.dataset){
     const m=+$('#pm').value,y=+$('#py').value;if(!(y>=2000&&y<=2100)){toast('ساڵەکا دروست بنڤیسە');return}
     const k=`${y}-${String(m).padStart(2,'0')}`;
-    if(!st.months[k]){const keys=Object.keys(st.months).sort();const pv=(st.months[keys[keys.length-1]]||{}).nums||{};const nm=blankMonth(k);['spec','supCnt','head','asst','teach','staff'].forEach(x=>{if(pv[x]!==undefined)nm.nums[x]=pv[x]});st.months[k]=nm;toast(`${mLabel(k)} هاتە دروستکرن. ڕۆژان بگوهۆڕە.`,3000)}
+    if(!st.months[k]){const keys=Object.keys(st.months).sort();const pv=(st.months[keys[keys.length-1]]||{}).nums||{};const nm=blankMonth(k);['spec','supCnt','head','asst','teach','staff'].forEach(x=>{if(pv[x]!==undefined)nm.nums[x]=pv[x]});st.months[k]=nm;toast(`${mLabel(k)} هاتە دروستکرن. بیرا تە بیت فایلا پاشەکەفتا هەیڤا بەری داگری.`,3500)}
     st.current=k;selId=null;render();openMonth();return;
   }
   if('regen' in b.dataset){if(!b.dataset.confirm){b.dataset.confirm='1';b.textContent='دلنیایی؟ دووبارە کلیک بکە';return}
@@ -523,14 +536,58 @@ function listsClick(b){
 }
 $('#listsBtn').onclick=openLists;
 
-/* backup */
-$('#backupBtn').onclick=()=>{
-  openDrawer('bk',`${head('پاشەکەفت و ڤەگەڕاندن')}
-    <div class="field">داتا ل سەر ڤی ئامیری دهێتە پاشەکەفتکرن. بو ڤەگوهاستنێ بو ئامیرەکێ دی، ئەڤ دەقە کوپی بکە و ل وێرێ ل ڤێرە دانێ.<textarea id="bk" style="min-height:120px;direction:ltr;font-size:12px">${esc(JSON.stringify(st))}</textarea></div>
-    <div class="acts"><button class="btn" id="bkCopy">کوپیکرن</button><button class="btn primary" id="bkLoad">ڤەگەڕاندن ژ ڤی دەقی</button></div>`);
+/* save to file / open file */
+const safeName=t=>String(t||'').replace(/[^\p{L}\p{N} ._-]+/gu,' ').replace(/\s+/g,' ').trim();
+async function saveBlob(blob,fn){
+  if(downloads){await downloads.save({filename:fn,data:blob});return}
+  const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=fn;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000)}
+async function exportData(onlyKey){
+  let data=st;
+  if(onlyKey)data={...st,months:{[onlyKey]:st.months[onlyKey]},current:onlyKey};
+  const out={app:'supervision-form',version:2,savedAt:new Date().toISOString(),...data};
+  const nm=safeName(st.profile.name);const d=new Date();
+  const tag=onlyKey?(()=>{const[y,m]=onlyKey.split('-');return `${+m}-${y}`})():`هەمی هەیڤ ${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`;
+  const fn=`پاشەکەفتا سەرپەرشتیاری ${nm?nm+' ':''}${tag}.json`;
+  try{await saveBlob(new Blob([JSON.stringify(out)],{type:'application/json'}),fn);st.lastExport=d.toISOString();save();toast('فایلا پاشەکەفتێ هاتە داگرتن');if(drawerMode==='bk')openBackup()}
+  catch(e){if(!e||e.code!=='declined')toast('فایل نەهاتە داگرتن. دووبارە هەول بدە.')}}
+function importData(x){
+  if(!x||!x.months||!x.profile)throw 0;
+  const keys=Object.keys(x.months);
+  const ids=new Set(st.schools.map(s=>s.id));(x.schools||[]).forEach(s=>{if(!ids.has(s.id))st.schools.push(s)});
+  (x.activities||[]).forEach(a=>{if(!st.activities.some(b=>b.text===a.text&&b.type===a.type))st.activities.push(a)});
+  (x.visitTypes||[]).forEach(v=>{if(!st.visitTypes.includes(v))st.visitTypes.push(v)});
+  if(!st.profile.name)st.profile={...st.profile,...x.profile};
+  keys.forEach(k=>st.months[k]=x.months[k]);
+  st.current=keys.includes(x.current)?x.current:keys.sort().pop();migrate();return keys.length}
+function openBackup(){
+  const ks=Object.keys(st.months).sort().reverse();
+  const last=st.lastExport?(()=>{const d=new Date(st.lastExport);return ku(`${d.getDate()}/${d.getMonth()+1}/${d.getFullYear()}`)})():'هێشتا نە';
+  openDrawer('bk',`${head('پاشەکەفتکرنا کاری','')}
+    <div class="sub">هەر گوهۆڕینەک ب خوە ل سەر ڤی ئامیری و ڤی وێبگەڕی دهێتە پاشەکەفتکرن. بو پاراستنا کاری یان ڤەگوهاستنێ بو ئامیرەکێ دی، فایلەکێ پاشەکەفتێ داگرە و بپارێزە.</div>
+    <div class="grp"><h4>هەیڤێن پاشەکەفتکری (${ku(ks.length)})</h4>
+      <div>${ks.map(k=>{const m=st.months[k];const v=m.rows.filter(r=>r.type==='visit').reduce((a,r)=>a+(r.schools||[]).length,0);
+        return `<div class="mrow${k===st.current?' cur':''}"><div><b>${mLabel(k)}</b> <span class="sub">(${ku(m.rows.length)} ڕۆژ، ${ku(v)} سەرەدان)</span></div>
+        <span class="acts"><button class="btn" data-gom="${k}">${k===st.current?'یا ڤەکری':'ڤەکرن'}</button><button class="btn" data-expm="${k}" title="داگرتنا فایلا ڤێ هەیڤێ">💾</button></span></div>`}).join('')}</div></div>
+    <div class="grp"><h4>فایلا پاشەکەفتێ</h4>
+      <div class="acts"><button class="btn primary" data-expall>💾 داگرتنا فایلا هەمی هەیڤان</button><button class="btn" data-imp>📂 ڤەکرنا فایلەکا پاشەکەفتی</button></div>
+      <input type="file" id="impFile" accept=".json,application/json" hidden>
+      <div class="sub">دووماهیک فایلا پاشەکەفتێ: ${last}. ڤەکرنا فایلێ هەیڤێن وێ زێدە دکەت؛ هەیڤا هەمان ناڤ دێ ب یا فایلێ هێتە گوهۆڕین.</div></div>
+    <details><summary>ڕێکا دەقی (کوپی / دانان)</summary>
+      <div class="field" style="margin-top:8px"><textarea id="bk" style="min-height:110px;direction:ltr;font-size:12px">${esc(JSON.stringify(st))}</textarea></div>
+      <div class="acts"><button class="btn" id="bkCopy">کوپیکرن</button><button class="btn" id="bkLoad">ڤەگەڕاندن ژ ڤی دەقی</button></div></details>
+    <div class="acts"><button class="btn primary" data-close>تەمام</button></div>`);
   $('#bkCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('#bk').value);toast('هاتە کوپیکرن')}catch(e){$('#bk').select();toast('دەق هاتە هەلبژارتن، ب دەستێ خو کوپی بکە')}};
-  $('#bkLoad').onclick=()=>{try{const x=JSON.parse($('#bk').value);if(!x.months||!x.profile)throw 0;st=x;migrate();closeDrawer();render();toast('داتا هاتە ڤەگەڕاندن')}catch(e){toast('ئەڤ دەقە پاشەکەفتەکا دروست نینە')}};
-};
+  $('#bkLoad').onclick=()=>{try{const n=importData(JSON.parse($('#bk').value));render();openBackup();toast(`${ku(n)} هەیڤ هاتنە ڤەگەڕاندن`)}catch(e){toast('ئەڤ دەقە پاشەکەفتەکا دروست نینە')}};
+  $('#impFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;
+    try{const n=importData(JSON.parse(await f.text()));render();openBackup();toast(`${ku(n)} هەیڤ ژ فایلێ هاتنە ڤەکرن`,3000)}catch(err){toast('ئەڤ فایلە پاشەکەفتەکا دروست نینە')}};
+}
+function backupClick(b){
+  if(b.dataset.gom){st.current=b.dataset.gom;selId=null;render();openBackup()}
+  else if(b.dataset.expm)exportData(b.dataset.expm);
+  else if('expall' in b.dataset)exportData();
+  else if('imp' in b.dataset)$('#impFile').click();
+}
+$('#backupBtn').onclick=openBackup;
 
 /* PDF */
 let downloads=null;
